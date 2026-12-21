@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const chatController_js_1 = require("../controllers/chatController.js");
+const auth_js_1 = require("../middleware/auth.js");
+const router = (0, express_1.Router)();
+router.use(auth_js_1.authenticateToken);
+router.post('/chat', chatController_js_1.sendMessage);
+router.get('/conversations', chatController_js_1.getConversations);
+router.post('/conversations', chatController_js_1.createConversation);
+router.get('/conversations/:id', chatController_js_1.getConversationById);
+router.delete('/conversations/:id', chatController_js_1.deleteConversation);
+exports.default = router;
