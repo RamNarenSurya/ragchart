@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
 import { SourceBadge } from '../components/SourceBadge';
+import { FormattedMessage } from '../components/FormattedMessage';
 import { Conversation, Message } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +10,7 @@ import { Send, Bot, User, Sparkles, AlertCircle, HelpCircle } from 'lucide-react
 
 export const Chat: React.FC = () => {
   const { isDemoMode } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -43,6 +46,13 @@ export const Chat: React.FC = () => {
   }, [isDemoMode]);
 
   useEffect(() => {
+    const convIdFromUrl = searchParams.get('id');
+    if (convIdFromUrl && !isDemoMode && convIdFromUrl !== activeConvId) {
+      loadConversation(convIdFromUrl);
+    }
+  }, [searchParams, isDemoMode]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
@@ -50,6 +60,9 @@ export const Chat: React.FC = () => {
     setActiveConvId(null);
     setMessages([]);
     setInputMessage('');
+    if (searchParams.get('id')) {
+      setSearchParams({});
+    }
   };
 
   const handleDeleteConversation = async (convId: string) => {
@@ -199,11 +212,11 @@ export const Chat: React.FC = () => {
       />
 
       {/* Main Chat Body */}
-      <div className="flex-1 flex flex-col h-full bg-main relative">
+      <div className="flex-1 flex flex-col h-full chat-canvas-bg relative min-w-0">
         {/* Welcome Screen when no messages */}
         {messages.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-2xl mx-auto overflow-y-auto">
-            <div className="w-14 h-14 rounded-2xl bg-cyan-500 flex items-center justify-center shadow-md mb-5 text-white">
+            <div className="w-14 h-14 rounded-2xl ai-gradient flex items-center justify-center shadow-md mb-5 text-white">
               <Bot className="w-7 h-7" />
             </div>
 
@@ -236,7 +249,8 @@ export const Chat: React.FC = () => {
           </div>
         ) : (
           /* Messages Container */
-          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="flex-1 overflow-y-auto p-6">
+            <div className="max-w-4xl mx-auto space-y-6">
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
               const isUnknown =
@@ -254,10 +268,10 @@ export const Chat: React.FC = () => {
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 shadow-sm ${
                       isUser
-                        ? 'bg-primary text-white'
+                        ? 'hero-gradient text-white'
                         : isUnknown
                         ? 'bg-amber-100 text-amber-700 border border-amber-300'
-                        : 'bg-cyan-500 text-white'
+                        : 'ai-gradient text-white'
                     }`}
                   >
                     {isUser ? <User className="w-5 h-5" /> : <Bot className="w-5 h-5" />}
@@ -265,15 +279,15 @@ export const Chat: React.FC = () => {
 
                   {/* Message Bubble */}
                   <div
-                    className={`max-w-2xl rounded-2xl p-4 text-sm leading-relaxed ${
+                    className={`max-w-3xl rounded-2xl p-4 text-sm leading-relaxed ${
                       isUser
-                        ? 'bg-primary text-white rounded-tr-none shadow-sm'
+                        ? 'hero-gradient text-white rounded-tr-none shadow-md'
                         : isUnknown
                         ? 'bg-amber-50 border border-amber-200 text-heading rounded-tl-none shadow-sm'
                         : 'bg-surface border border-subtle text-heading rounded-tl-none shadow-sm'
                     }`}
                   >
-                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                    <FormattedMessage content={msg.content} isUser={isUser} />
 
                     {/* Sources Badge */}
                     {!isUser && msg.sources && (
@@ -298,17 +312,18 @@ export const Chat: React.FC = () => {
             {/* Typing Loader */}
             {loading && (
               <div className="flex items-start space-x-3.5">
-                <div className="w-9 h-9 rounded-xl bg-cyan-500 text-white flex items-center justify-center shadow-sm">
+                <div className="w-9 h-9 rounded-xl ai-gradient text-white flex items-center justify-center flex-shrink-0 shadow-sm">
                   <Bot className="w-5 h-5 animate-spin" />
                 </div>
-                <div className="bg-surface border border-subtle p-3.5 rounded-2xl rounded-tl-none text-xs text-ai font-semibold flex items-center space-x-2 shadow-sm">
-                  <div className="w-2 h-2 rounded-full bg-cyan-500 animate-ping" />
-                  <span>Searching college knowledge base & generating response...</span>
+                <div className="bg-surface border border-cyan-200 p-3.5 rounded-2xl rounded-tl-none text-xs text-ai font-semibold flex items-center space-x-2.5 shadow-sm">
+                  <div className="w-2.5 h-2.5 rounded-full bg-cyan-500 animate-ping flex-shrink-0" />
+                  <span>Searching knowledge base &amp; generating grounded answer...</span>
                 </div>
               </div>
             )}
 
             <div ref={messagesEndRef} />
+            </div>
           </div>
         )}
 
@@ -327,13 +342,13 @@ export const Chat: React.FC = () => {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center space-x-3 max-w-4xl mx-auto"
+            className="flex items-center space-x-3 max-w-4xl mx-auto w-full"
           >
             <input
               type="text"
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
-              placeholder="Ask a question (e.g. Hostel fees, Exam dates, Library timings)..."
+              placeholder="Ask any question about your uploaded documents (e.g., Day 1 topics, Hostel fees, Library timings)..."
               disabled={loading}
               className="flex-1 saas-input py-3 px-4 rounded-xl text-sm placeholder:text-muted"
             />
@@ -341,7 +356,7 @@ export const Chat: React.FC = () => {
             <button
               type="submit"
               disabled={loading || !inputMessage.trim()}
-              className="py-3 px-5 rounded-xl btn-primary text-xs flex items-center space-x-2 shadow-sm transition-all disabled:opacity-40"
+              className="py-3 px-6 rounded-xl btn-primary text-sm flex items-center space-x-2 shadow-sm transition-all disabled:opacity-40 flex-shrink-0"
             >
               <span>Send</span>
               <Send className="w-4 h-4" />

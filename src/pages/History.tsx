@@ -58,7 +58,7 @@ export const HistoryPage: React.FC = () => {
           conversations.map((conv) => (
             <div
               key={conv.id}
-              onClick={() => navigate('/chat')}
+              onClick={() => navigate(`/chat?id=${encodeURIComponent(conv.id)}`)}
               className="saas-card saas-card-hover p-4 rounded-xl flex items-center justify-between cursor-pointer group"
             >
               <div className="flex items-center space-x-4">

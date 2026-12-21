@@ -24,7 +24,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   );
 
   return (
-    <div className="w-80 bg-surface border-r border-subtle flex flex-col h-[calc(100vh-65px)]">
+    <div className="w-72 bg-surface border-r border-subtle flex flex-col flex-shrink-0 h-[calc(100vh-65px)]">
       {/* New Chat Button */}
       <div className="p-4 border-b border-subtle">
         <button
@@ -39,7 +39,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Search Input */}
       <div className="px-4 py-3 border-b border-subtle bg-slate-50/50">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-muted" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted" />
           <input
             type="text"
             placeholder="Search queries..."

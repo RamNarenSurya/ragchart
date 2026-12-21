@@ -18,7 +18,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-xs">
+      <div className="min-h-screen bg-main flex items-center justify-center text-muted text-xs">
         Loading RAG Portal...
       </div>
     );
@@ -39,7 +39,7 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
-        <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+        <div className="min-h-screen flex flex-col bg-main text-body">
           <Navbar />
           <div className="flex-1">
             <Routes>

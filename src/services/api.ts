@@ -46,7 +46,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 || error.response?.status === 403) {
+    if (error.response?.status === 401) {
       const loginPath = `${import.meta.env.BASE_URL}login`;
       const registerPath = `${import.meta.env.BASE_URL}register`;
       if (window.location.pathname !== loginPath && window.location.pathname !== registerPath) {
