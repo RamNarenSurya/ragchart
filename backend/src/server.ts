@@ -1,6 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import path from 'path';
+import fs from 'fs';
 import { config } from './config/index.js';
 import { initDatabase } from './db/index.js';
 import authRoutes from './routes/authRoutes.js';
@@ -32,6 +33,30 @@ app.use('/api/auth', authRoutes);
 app.use('/api', chatRoutes);
 app.use('/api', documentRoutes);
 app.use('/api', adminRoutes);
+
+// Return JSON 404 for unknown API routes
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// Serve built React frontend when available (single-site production mode)
+const frontendDocsCandidates = [
+  path.resolve(process.cwd(), 'frontend', 'docs'),
+  path.resolve(process.cwd(), '..', 'frontend', 'docs'),
+];
+const frontendDocsDir = frontendDocsCandidates.find((dir) =>
+  fs.existsSync(path.join(dir, 'index.html'))
+);
+
+if (frontendDocsDir) {
+  app.use(express.static(frontendDocsDir));
+  app.get('*', (req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+      return next();
+    }
+    res.sendFile(path.join(frontendDocsDir, 'index.html'));
+  });
+}
 
 // Global error handler
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {

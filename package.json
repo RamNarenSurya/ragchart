@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "npm run dev --prefix frontend",
     "build": "npm run build --prefix backend && npm run build --prefix frontend",
+    "build:single": "npm run build --prefix backend && node -e \"const { execSync } = require('child_process'); execSync('npm run build --prefix frontend', { stdio: 'inherit', env: { ...process.env, VITE_BASE_PATH: '/' } });\"",
     "seed": "npm run seed --prefix backend",
     "start": "npm run start --prefix backend"
   },

@@ -3497,6 +3497,15 @@
       "userRole": "ADMIN",
       "ipAddress": "127.0.0.1",
       "loginTime": "2026-12-21T08:39:36.991Z"
+    },
+    {
+      "id": "c48ed028-8a19-4b49-984a-0ad4ab588cdd",
+      "userId": "student_id_1",
+      "userName": "John Student",
+      "userEmail": "student@college.edu",
+      "userRole": "STUDENT",
+      "ipAddress": "127.0.0.1",
+      "loginTime": "2026-12-21T09:08:19.993Z"
     }
   ]
 }

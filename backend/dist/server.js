@@ -5,6 +5,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
+const path_1 = __importDefault(require("path"));
+const fs_1 = __importDefault(require("fs"));
 const index_js_1 = require("./config/index.js");
 const index_js_2 = require("./db/index.js");
 const authRoutes_js_1 = __importDefault(require("./routes/authRoutes.js"));
@@ -31,6 +33,25 @@ app.use('/api/auth', authRoutes_js_1.default);
 app.use('/api', chatRoutes_js_1.default);
 app.use('/api', documentRoutes_js_1.default);
 app.use('/api', adminRoutes_js_1.default);
+// Return JSON 404 for unknown API routes
+app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+});
+// Serve built React frontend when available (single-site production mode)
+const frontendDocsCandidates = [
+    path_1.default.resolve(process.cwd(), 'frontend', 'docs'),
+    path_1.default.resolve(process.cwd(), '..', 'frontend', 'docs'),
+];
+const frontendDocsDir = frontendDocsCandidates.find((dir) => fs_1.default.existsSync(path_1.default.join(dir, 'index.html')));
+if (frontendDocsDir) {
+    app.use(express_1.default.static(frontendDocsDir));
+    app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+            return next();
+        }
+        res.sendFile(path_1.default.join(frontendDocsDir, 'index.html'));
+    });
+}
 // Global error handler
 app.use((err, req, res, next) => {
     console.error('Unhandled server error:', err);

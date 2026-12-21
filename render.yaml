@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ragchart
+    runtime: node
+    plan: free
+    buildCommand: npm install --prefix backend && npm install --prefix frontend && npm run build:single
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: VECTOR_SIMILARITY_THRESHOLD
+        value: "0.35"
+      - key: MAX_SEARCH_RESULTS
+        value: "5"
