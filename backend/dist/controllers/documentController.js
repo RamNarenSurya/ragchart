@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.uploadDocument = uploadDocument;
 exports.processDocumentTask = processDocumentTask;
 exports.listDocuments = listDocuments;
+exports.getSuggestedQuestions = getSuggestedQuestions;
 exports.getDocumentById = getDocumentById;
 exports.reprocessDocument = reprocessDocument;
 exports.deleteDocument = deleteDocument;
@@ -92,6 +93,123 @@ async function listDocuments(req, res) {
     catch (err) {
         console.error('List documents error:', err);
         res.status(500).json({ error: 'Failed to list documents.' });
+    }
+}
+function formatDocLabel(title, filename) {
+    const raw = (title || filename || 'Document').replace(/\.(pdf|docx?|txt|csv)$/i, '');
+    return raw.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function toTitleCase(text) {
+    return text
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+function extractQuestionsForDocument(docLabel, chunks) {
+    const questions = [];
+    const seen = new Set();
+    const addQ = (q) => {
+        const clean = q.replace(/\s+/g, ' ').trim();
+        const key = clean.toLowerCase();
+        if (clean && !seen.has(key)) {
+            seen.add(key);
+            questions.push(clean);
+        }
+    };
+    const combinedText = chunks
+        .slice(0, 4)
+        .map((c) => c.content || '')
+        .join('\n');
+    const lines = combinedText
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+    for (const line of lines) {
+        if (questions.length >= 4)
+            break;
+        // Pattern 1: Day X / Module X / Unit X / Chapter X
+        const moduleMatch = line.match(/^(Day|Module|Unit|Chapter|Week|Part)\s*(\d+(?:\s*[-–—]\s*\d+)?)\s*[:\-–—]\s*(.{4,70})/i);
+        if (moduleMatch) {
+            const label = `${moduleMatch[1]} ${moduleMatch[2]}`.replace(/\s+/g, ' ');
+            const topic = moduleMatch[3].replace(/[.,;]+$/, '').trim();
+            addQ(`Explain ${label} (${topic}) from ${docLabel}`);
+            continue;
+        }
+        // Pattern 2: Numbered section headings like "1. OPERATING HOURS" or "2. MERIT SCHOLARSHIP"
+        const numberedHeading = line.match(/^\d+\.\s+([A-Za-z][A-Za-z0-9 &\/\-]{3,50})$/);
+        if (numberedHeading) {
+            const heading = toTitleCase(numberedHeading[1].trim());
+            addQ(`What are the ${heading} details in ${docLabel}?`);
+            continue;
+        }
+        // Pattern 3: Key-value or colon headings like "Eligibility: ..." or "Operating Hours: ..."
+        const colonHeading = line.match(/^[-*•]?\s*([A-Za-z][A-Za-z0-9 &\/\-]{3,35}):\s+.{5,}/);
+        if (colonHeading) {
+            const topic = colonHeading[1].trim();
+            if (!/^(note|example|source|page)$/i.test(topic)) {
+                addQ(`What does ${docLabel} say about ${topic}?`);
+            }
+        }
+    }
+    // Fallback general question based on the uploaded document itself
+    if (questions.length === 0) {
+        addQ(`Summarize the key information in ${docLabel}`);
+    }
+    if (questions.length < 2) {
+        addQ(`What are the main topics covered in ${docLabel}?`);
+    }
+    return questions;
+}
+async function getSuggestedQuestions(req, res) {
+    try {
+        const documents = index_js_1.db.prepare(`
+      SELECT d.*, u.name as uploadedByName 
+      FROM documents d
+      LEFT JOIN users u ON d.uploadedBy = u.id
+      ORDER BY d.createdAt DESC
+    `).all();
+        const readyDocs = documents.filter((d) => d.status === 'READY');
+        if (readyDocs.length === 0) {
+            res.json({ suggestions: [] });
+            return;
+        }
+        const perDocQuestions = readyDocs.map((doc) => {
+            const chunks = index_js_1.db.prepare(`
+        SELECT id, chunkIndex, pageNumber, content, createdAt 
+        FROM document_chunks 
+        WHERE documentId = ? 
+        ORDER BY chunkIndex ASC
+      `).all(doc.id);
+            const label = formatDocLabel(doc.title, doc.filename);
+            return extractQuestionsForDocument(label, chunks);
+        });
+        // Round-robin pick across all uploaded READY documents up to 6 suggestions
+        const suggestions = [];
+        const seen = new Set();
+        let round = 0;
+        while (suggestions.length < 6) {
+            let addedInRound = false;
+            for (const list of perDocQuestions) {
+                if (round < list.length) {
+                    const q = list[round];
+                    const key = q.toLowerCase();
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        suggestions.push(q);
+                        addedInRound = true;
+                        if (suggestions.length >= 6)
+                            break;
+                    }
+                }
+            }
+            if (!addedInRound)
+                break;
+            round++;
+        }
+        res.json({ suggestions });
+    }
+    catch (err) {
+        console.error('Get suggested questions error:', err);
+        res.status(500).json({ error: 'Failed to generate suggested questions.' });
     }
 }
 async function getDocumentById(req, res) {

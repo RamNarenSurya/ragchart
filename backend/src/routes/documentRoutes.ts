@@ -7,6 +7,7 @@ import {
   uploadDocument,
   listDocuments,
   getDocumentById,
+  getSuggestedQuestions,
   reprocessDocument,
   deleteDocument,
 } from '../controllers/documentController.js';
@@ -45,6 +46,7 @@ const router = Router();
 router.use(authenticateToken);
 
 router.get('/documents', listDocuments);
+router.get('/documents/suggestions', getSuggestedQuestions);
 router.get('/documents/:id', getDocumentById);
 
 // Admin-only document actions

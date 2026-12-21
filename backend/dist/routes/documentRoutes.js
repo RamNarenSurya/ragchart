@@ -39,6 +39,7 @@ const upload = (0, multer_1.default)({
 const router = (0, express_1.Router)();
 router.use(auth_js_1.authenticateToken);
 router.get('/documents', documentController_js_1.listDocuments);
+router.get('/documents/suggestions', documentController_js_1.getSuggestedQuestions);
 router.get('/documents/:id', documentController_js_1.getDocumentById);
 // Admin-only document actions
 router.post('/documents', auth_js_1.requireAdmin, upload.single('file'), documentController_js_1.uploadDocument);

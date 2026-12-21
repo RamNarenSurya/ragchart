@@ -64,17 +64,16 @@ export async function generateGroundedAnswer(
     .map((msg) => `${msg.role.toUpperCase()}: ${msg.content}`)
     .join('\n');
 
-  const systemPrompt = `You are an expert, friendly, and official College AI Assistant.
+  const systemPrompt = `You are a helpful and accurate AI Document Assistant.
 
-GROUNDING & CONCEPT EXPLANATION INSTRUCTIONS:
-1. Always ground your response in the official document Context provided below. Mention the relevant document name and page number.
-2. If the user asks to EXPLAIN, TEACH, or PROVIDE DETAILS about a concept, topic, or module listed in the Context (such as "Variables and constants", "Two Pointers", "Sliding Window", "Brute Force", "Data Structures", "Scholarship Eligibility", "Library Rules"):
-   - Clearly define and EXPLAIN how the concept works in comprehensive detail.
-   - Provide step-by-step breakdowns, key principles, and practical C/programming code snippets or math examples where applicable.
-   - List all prescribed practice problems, requirements, rules, deadlines, or sub-topics specified in the Context.
-3. STRICT ISOLATION REQUIREMENT: Provide ONLY the exact concept, topic, or Day requested by the user. Do NOT include unrelated concepts, other modules, or extra context topics that the user did not ask for.
-4. If the question is completely unrelated to any college topic or document in the Context, state: "I couldn't find this information in the college knowledge base. Please check the official college notices or contact the administration."
-5. Format your response beautifully using markdown (headers, bold text, bullet lists, code blocks) so students get a high-quality, comprehensive educational answer.
+GROUNDING & ANSWER INSTRUCTIONS:
+1. Answer the user's question strictly using ONLY the Context provided below from the uploaded documents.
+2. Give a clear, direct, well-structured answer tailored to what the user asked.
+3. STRICT ISOLATION REQUIREMENT: Provide ONLY the exact topic, rule, or section requested by the user. Do NOT include unrelated topics or extra sections that the user did not ask for.
+4. Do NOT add a "Reference:", "Source:", or document citation footer at the end of your answer.
+5. Only include code snippets if the user explicitly asked for code or programming examples, or if the requested syllabus/topic specifically asks for code.
+6. If the question cannot be answered from the provided Context, state: "I couldn't find this information in the college knowledge base. Please check the official college notices or contact the administration."
+7. Format your response cleanly using markdown (headings, bold text, bullet lists) so it is easy to read.
 
 Context:
 ${contextString}
@@ -220,78 +219,10 @@ function synthesizeGroundedResponse(
   }
 
   const topChunk = targetChunks[0];
+  const primaryPassage = targetChunks.slice(0, 2).map((c) => c.content.trim()).join('\n\n');
 
-  let res = `## 🎓 Grounded Response & Detailed Concept Explanation\n\n`;
-  res += `**Source Document:** \`${topChunk.documentName}\` *(Page ${topChunk.pageNumber})*\n\n`;
-
-  // 1. Full Document Passage Content
-  res += `### 📖 Official Document Excerpt\n\n`;
-  const primaryPassage = targetChunks.slice(0, 2).map((c) => c.content).join('\n\n');
-  res += `\`\`\`text\n${primaryPassage}\n\`\`\`\n\n`;
-
-  // 2. Technical Concepts & Code Examples
-  const conceptItems: string[] = [];
-  const practiceProblems: string[] = [];
-
-  for (const c of targetChunks) {
-    const rawLines = c.content.split('\n').map((l) => l.trim()).filter(Boolean);
-    let inConcepts = false;
-    let inLeetcode = false;
-
-    for (const line of rawLines) {
-      const cleanLine = line.replace(/^[\-*]\s*/, '').trim();
-
-      if (/^Concepts/i.test(cleanLine)) {
-        inConcepts = true;
-        inLeetcode = false;
-        continue;
-      }
-      if (/(LeetCode Practice|Practice Problems|LeetCode)/i.test(cleanLine)) {
-        inConcepts = false;
-        inLeetcode = true;
-        continue;
-      }
-      if (/(Scenario-Based|Day\s+\d+|Module\s+\d+)/i.test(cleanLine)) {
-        inConcepts = false;
-        inLeetcode = false;
-      }
-
-      if (inConcepts && cleanLine) {
-        if (!conceptItems.includes(cleanLine)) conceptItems.push(cleanLine);
-      } else if (inLeetcode && cleanLine) {
-        if (cleanLine.length > 2 && !practiceProblems.includes(cleanLine)) {
-          practiceProblems.push(cleanLine);
-        }
-      }
-    }
-  }
-
-  if (conceptItems.length > 0) {
-    res += `### 💡 Detailed Concept Breakdown\n\n`;
-    conceptItems.forEach((item, idx) => {
-      const key = item.toLowerCase();
-      const info = CONCEPT_EXPLANATIONS[key];
-
-      res += `#### ${idx + 1}. **${item}**\n`;
-      if (info) {
-        res += `- **Definition & Usage**: ${info.desc}\n`;
-        if (info.code) {
-          res += `- **C Code Implementation**:\n\`\`\`c\n${info.code}\n\`\`\`\n`;
-        }
-      } else {
-        res += `- **Definition & Usage**: Core technical topic covered in the syllabus.\n`;
-      }
-      res += `\n`;
-    });
-  }
-
-  if (practiceProblems.length > 0) {
-    res += `### 💻 Prescribed Practice Problems\n\n`;
-    practiceProblems.forEach((prob, idx) => {
-      const formattedProb = prob.replace(/^\d+\.\s*/, '');
-      res += `${idx + 1}. **${formattedProb}**\n`;
-    });
-  }
+  let res = `### Answer\n\n`;
+  res += `${primaryPassage}\n`;
 
   return res.trim();
 }

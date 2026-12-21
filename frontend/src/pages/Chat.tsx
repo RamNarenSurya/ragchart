@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
-import { SourceBadge } from '../components/SourceBadge';
 import { FormattedMessage } from '../components/FormattedMessage';
 import { Conversation, Message } from '../types';
 import { api } from '../services/api';
@@ -14,6 +13,8 @@ export const Chat: React.FC = () => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -41,8 +42,26 @@ export const Chat: React.FC = () => {
     }
   };
 
+  const fetchSuggestions = async () => {
+    if (isDemoMode) {
+      setSuggestedQuestions([]);
+      return;
+    }
+    try {
+      setSuggestionsLoading(true);
+      const res = await api.get('/documents/suggestions');
+      setSuggestedQuestions(res.data.suggestions || []);
+    } catch (e) {
+      console.error('Failed to fetch suggested questions:', e);
+      setSuggestedQuestions([]);
+    } finally {
+      setSuggestionsLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchConversations();
+    fetchSuggestions();
   }, [isDemoMode]);
 
   useEffect(() => {
@@ -63,6 +82,7 @@ export const Chat: React.FC = () => {
     if (searchParams.get('id')) {
       setSearchParams({});
     }
+    fetchSuggestions();
   };
 
   const handleDeleteConversation = async (convId: string) => {
@@ -191,14 +211,7 @@ export const Chat: React.FC = () => {
   };
 
 
-  const samplePrompts = [
-    "What is the annual hostel fee and application deadline?",
-    "When does the Autumn 2026 semester begin?",
-    "How much is the Semester 5 examination fee?",
-    "What scholarships are available for merit students?",
-    "What are the library opening hours on weekdays?",
-    "Who won the inter-college cricket tournament?",
-  ];
+  // Render chat workspace
 
   return (
     <div className="flex h-[calc(100vh-65px)] overflow-hidden bg-main">
@@ -227,24 +240,32 @@ export const Chat: React.FC = () => {
               Our AI Assistant uses <strong className="text-primary font-semibold">Retrieval-Augmented Generation (RAG)</strong> to answer queries using official uploaded PDFs, notices, and calendars with exact source citations.
             </p>
 
-            {/* Prompt Chips */}
+            {/* Prompt Chips from Uploaded Documents */}
             <div className="mt-8 w-full">
               <div className="text-[11px] font-semibold text-muted uppercase tracking-wider mb-3 flex items-center justify-center space-x-1">
                 <Sparkles className="w-3.5 h-3.5 text-ai" />
-                <span>Suggested Questions</span>
+                <span>Suggested Questions From Uploaded Files</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
-                {samplePrompts.map((prompt, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleSendMessage(prompt)}
-                    className="p-3.5 rounded-xl saas-card saas-card-hover text-xs text-body hover:text-heading flex items-start space-x-2.5 text-left"
-                  >
-                    <HelpCircle className="w-4 h-4 text-ai mt-0.5 flex-shrink-0" />
-                    <span>{prompt}</span>
-                  </button>
-                ))}
-              </div>
+              {suggestionsLoading ? (
+                <div className="text-xs text-muted py-4">Loading questions from uploaded documents...</div>
+              ) : suggestedQuestions.length === 0 ? (
+                <div className="saas-card p-4 text-xs text-body">
+                  No uploaded documents found yet. Upload a document in the Admin Dashboard to generate suggested questions, or ask a question below.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+                  {suggestedQuestions.map((prompt, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => handleSendMessage(prompt)}
+                      className="p-3.5 rounded-xl saas-card saas-card-hover text-xs text-body hover:text-heading flex items-start space-x-2.5 text-left"
+                    >
+                      <HelpCircle className="w-4 h-4 text-ai mt-0.5 flex-shrink-0" />
+                      <span>{prompt}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -288,11 +309,6 @@ export const Chat: React.FC = () => {
                     }`}
                   >
                     <FormattedMessage content={msg.content} isUser={isUser} />
-
-                    {/* Sources Badge */}
-                    {!isUser && msg.sources && (
-                      <SourceBadge sources={msg.sources} onSelectSourceQuery={handleSendMessage} />
-                    )}
 
                     <div
                       className={`text-[10px] mt-2 text-right ${
