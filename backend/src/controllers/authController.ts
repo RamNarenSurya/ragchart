@@ -52,6 +52,26 @@ export async function register(req: AuthRequest, res: Response) {
   }
 }
 
+export async function checkEmail(req: AuthRequest, res: Response) {
+  try {
+    const { email } = req.body;
+    if (!email || !String(email).trim()) {
+      res.status(400).json({ error: 'Email is required.' });
+      return;
+    }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(normalizedEmail) as any;
+
+    res.json({
+      registered: Boolean(user),
+    });
+  } catch (err) {
+    console.error('Check email error:', err);
+    res.status(500).json({ error: 'Failed to check user registration status.' });
+  }
+}
+
 export async function login(req: AuthRequest, res: Response) {
   try {
     const { email, password } = req.body;
@@ -63,13 +83,19 @@ export async function login(req: AuthRequest, res: Response) {
 
     const user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email.toLowerCase().trim()) as any;
     if (!user) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(404).json({
+        error: 'This email is not registered yet. Please register first before logging in.',
+        code: 'NOT_REGISTERED',
+      });
       return;
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(401).json({
+        error: 'Incorrect password. Please try again.',
+        code: 'INVALID_PASSWORD',
+      });
       return;
     }
 
@@ -106,7 +132,24 @@ export async function me(req: AuthRequest, res: Response) {
     res.status(401).json({ error: 'Not authenticated.' });
     return;
   }
-  res.json({ user: req.user });
+
+  const dbUser = db
+    .prepare(`SELECT * FROM users WHERE email = ?`)
+    .get(req.user.email.toLowerCase().trim()) as any;
+
+  if (!dbUser) {
+    res.status(401).json({ error: 'User account is not registered. Please sign up first.' });
+    return;
+  }
+
+  res.json({
+    user: {
+      id: dbUser.id,
+      name: dbUser.name,
+      email: dbUser.email,
+      role: dbUser.role,
+    },
+  });
 }
 
 export async function logout(req: AuthRequest, res: Response) {

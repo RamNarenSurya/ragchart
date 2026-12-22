@@ -1,20 +1,27 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { UserRole } from '../types';
-import { MessageSquare, User, Mail, Key, Shield, UserCheck, ShieldAlert } from 'lucide-react';
+import { User, Mail, Key, Shield, UserCheck, ShieldAlert } from 'lucide-react';
 
 export const Register: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => searchParams.get('email') || '');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('STUDENT');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user) {
+      navigate(user.role === 'ADMIN' ? '/admin' : '/chat', { replace: true });
+    }
+  }, [user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,7 +29,7 @@ export const Register: React.FC = () => {
     setLoading(true);
 
     try {
-      const res = await api.post('/auth/register', { name, email, password, role });
+      const res = await api.post('/auth/register', { name, email: email.trim().toLowerCase(), password, role });
       login(res.data.token, res.data.user);
       if (res.data.user.role === 'ADMIN') {
         navigate('/admin');
@@ -30,27 +37,7 @@ export const Register: React.FC = () => {
         navigate('/chat');
       }
     } catch (err: any) {
-      const status = err.response?.status;
-      const isConnectionError = !err.response || err.code === 'ERR_NETWORK' || status === 404 || status === 405;
-
-      if (isConnectionError) {
-        // Fallback to seamless client-side registration for static hosting (GitHub Pages)
-        const fallbackUser = {
-          id: `user_${Date.now()}`,
-          name: name || 'Registered User',
-          email: email,
-          role: role,
-        };
-        login('offline_token_xyz', fallbackUser);
-        if (fallbackUser.role === 'ADMIN') {
-          navigate('/admin');
-        } else {
-          navigate('/chat');
-        }
-        return;
-      } else {
-        setError(err.response?.data?.error || 'Registration failed. Please try again.');
-      }
+      setError(err.response?.data?.error || 'Registration failed. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }

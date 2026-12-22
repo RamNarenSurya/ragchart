@@ -15,28 +15,41 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [token, setToken] = useState<string | null>(() => {
+    const savedToken = localStorage.getItem('college_rag_token');
+    if (savedToken === 'offline_token_xyz' || savedToken === 'demo_token_xyz') {
+      localStorage.removeItem('college_rag_token');
+      localStorage.removeItem('college_rag_user');
+      return null;
+    }
+    return savedToken;
+  });
+
   const [user, setUser] = useState<User | null>(() => {
+    const savedToken = localStorage.getItem('college_rag_token');
+    if (!savedToken || savedToken === 'offline_token_xyz' || savedToken === 'demo_token_xyz') {
+      return null;
+    }
     const savedUser = localStorage.getItem('college_rag_user');
     return savedUser ? JSON.parse(savedUser) : null;
   });
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('college_rag_token'));
-  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const isDemoMode = token === 'demo_token_xyz';
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const isDemoMode = false;
 
   useEffect(() => {
     const verifyUser = async () => {
-      if (token && !isDemoMode) {
+      if (token) {
         try {
           const res = await api.get('/auth/me');
           setUser(res.data.user);
           localStorage.setItem('college_rag_user', JSON.stringify(res.data.user));
         } catch (e: any) {
-          // Only log out if backend explicitly rejected token with 401 or 403
           if (e.response && (e.response.status === 401 || e.response.status === 403)) {
             logout();
           } else {
-            console.warn('⚠️ Could not verify token due to network/server connection issue. Retaining local session.');
+            console.warn('⚠️ Could not verify token with server. Clearing unverified session.');
+            logout();
           }
         }
       }
@@ -44,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     verifyUser();
-  }, [token, isDemoMode]);
+  }, [token]);
 
   const login = (newToken: string, newUser: User) => {
     localStorage.setItem('college_rag_token', newToken);
@@ -53,16 +66,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(newUser);
   };
 
-  const loginAsDemoUser = (role: UserRole = 'STUDENT') => {
-    const demoUser: User = {
-      id: 'demo_user_1',
-      name: role === 'ADMIN' ? 'Demo Administrator' : 'Demo Student',
-      email: role === 'ADMIN' ? 'admin@demo.college.edu' : 'student@demo.college.edu',
-      role: role,
-    };
-    login('demo_token_xyz', demoUser);
+  const loginAsDemoUser = () => {
+    logout();
   };
-
 
   const logout = () => {
     localStorage.removeItem('college_rag_token');
@@ -85,4 +91,3 @@ export const useAuth = () => {
   }
   return context;
 };
-

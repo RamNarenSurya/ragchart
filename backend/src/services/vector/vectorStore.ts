@@ -101,7 +101,7 @@ export async function searchSimilarChunks(
   const cleanQuery = query.trim();
   const words = cleanQuery.toLowerCase().split(/[^a-z0-9]+/i).filter(Boolean);
 
-  const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'who', 'what', 'when', 'where', 'how', 'why', 'in', 'on', 'at', 'by', 'for', 'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up', 'down', 'of', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'this', 'that', 'these', 'those', 'am', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'tell', 'me', 'give', 'detail', 'details', 'info', 'information', 'know']);
+  const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'who', 'what', 'when', 'where', 'how', 'why', 'in', 'on', 'at', 'by', 'for', 'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up', 'down', 'of', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'this', 'that', 'these', 'those', 'am', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'tell', 'me', 'give', 'detail', 'details', 'info', 'information', 'know', 'summarize', 'summary', 'main', 'topic', 'topics', 'covered', 'cover', 'key', 'important', 'explain', 'overview', 'list', 'please', 'can', 'you', 'could', 'would']);
 
   const originalQueryTerms = Array.from(
     new Set(words.filter((w) => (w.length >= 2 || /^\d+$/.test(w)) && !stopWords.has(w)))
@@ -147,6 +147,7 @@ export async function searchSimilarChunks(
     new Set(expandedTerms.filter((t) => (t.length >= 2 || /^\d+$/.test(t)) && !stopWords.has(t)))
   );
 
+  const isOverviewQuery = /\b(summarize|summary|main\s+topics|topics\s+covered|overview|key\s+information)\b/i.test(cleanQuery);
   const results: VectorSearchResult[] = [];
 
   for (const row of rows) {
@@ -157,12 +158,14 @@ export async function searchSimilarChunks(
       : [];
     const cosScore = cosineSimilarity(queryEmbedding, chunkEmbedding);
 
+    const docMetaLower = `${row.documentTitle || ''} ${row.documentName || ''}`.toLowerCase();
     const contentLower = row.content.toLowerCase();
+    const searchableLower = `${contentLower}\n${docMetaLower}`;
     
     // Keyword hits against original query terms using word boundaries
     let originalHits = 0;
     for (const term of originalQueryTerms) {
-      if (matchesTerm(contentLower, term)) {
+      if (matchesTerm(searchableLower, term)) {
         originalHits++;
       }
     }
@@ -170,7 +173,7 @@ export async function searchSimilarChunks(
     // Keyword hits against all expanded terms using word boundaries
     let expandedHits = 0;
     for (const term of allMatchTerms) {
-      if (matchesTerm(contentLower, term)) {
+      if (matchesTerm(searchableLower, term)) {
         expandedHits++;
       }
     }
@@ -181,6 +184,10 @@ export async function searchSimilarChunks(
     let finalScore = cosScore;
     if (originalQueryTerms.length > 0 || allMatchTerms.length > 0) {
       finalScore = cosScore * 0.4 + keywordRatio * 0.6;
+    }
+
+    if (isOverviewQuery && row.chunkIndex <= 3 && originalHits > 0) {
+      finalScore = Math.max(finalScore, 0.75 - row.chunkIndex * 0.05);
     }
 
     if (originalQueryTerms.length > 0 && originalHits === 0 && expandedHits === 0) {

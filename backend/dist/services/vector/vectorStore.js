@@ -71,7 +71,7 @@ function matchesTerm(content, term) {
 async function searchSimilarChunks(query, topK = index_js_2.config.maxSearchResults, threshold = 0.20) {
     const cleanQuery = query.trim();
     const words = cleanQuery.toLowerCase().split(/[^a-z0-9]+/i).filter(Boolean);
-    const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'who', 'what', 'when', 'where', 'how', 'why', 'in', 'on', 'at', 'by', 'for', 'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up', 'down', 'of', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'this', 'that', 'these', 'those', 'am', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'tell', 'me', 'give', 'detail', 'details', 'info', 'information', 'know']);
+    const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'who', 'what', 'when', 'where', 'how', 'why', 'in', 'on', 'at', 'by', 'for', 'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up', 'down', 'of', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'this', 'that', 'these', 'those', 'am', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'tell', 'me', 'give', 'detail', 'details', 'info', 'information', 'know', 'summarize', 'summary', 'main', 'topic', 'topics', 'covered', 'cover', 'key', 'important', 'explain', 'overview', 'list', 'please', 'can', 'you', 'could', 'would']);
     const originalQueryTerms = Array.from(new Set(words.filter((w) => (w.length >= 2 || /^\d+$/.test(w)) && !stopWords.has(w))));
     // Dynamic threshold for short queries (1-4 words)
     const isShortQuery = words.length <= 4;
@@ -105,6 +105,7 @@ async function searchSimilarChunks(query, topK = index_js_2.config.maxSearchResu
         return [];
     }
     const allMatchTerms = Array.from(new Set(expandedTerms.filter((t) => (t.length >= 2 || /^\d+$/.test(t)) && !stopWords.has(t))));
+    const isOverviewQuery = /\b(summarize|summary|main\s+topics|topics\s+covered|overview|key\s+information)\b/i.test(cleanQuery);
     const results = [];
     for (const row of rows) {
         const chunkEmbedding = Array.isArray(row.embedding)
@@ -113,18 +114,20 @@ async function searchSimilarChunks(query, topK = index_js_2.config.maxSearchResu
                 ? JSON.parse(row.embedding)
                 : [];
         const cosScore = (0, embeddingService_js_1.cosineSimilarity)(queryEmbedding, chunkEmbedding);
+        const docMetaLower = `${row.documentTitle || ''} ${row.documentName || ''}`.toLowerCase();
         const contentLower = row.content.toLowerCase();
+        const searchableLower = `${contentLower}\n${docMetaLower}`;
         // Keyword hits against original query terms using word boundaries
         let originalHits = 0;
         for (const term of originalQueryTerms) {
-            if (matchesTerm(contentLower, term)) {
+            if (matchesTerm(searchableLower, term)) {
                 originalHits++;
             }
         }
         // Keyword hits against all expanded terms using word boundaries
         let expandedHits = 0;
         for (const term of allMatchTerms) {
-            if (matchesTerm(contentLower, term)) {
+            if (matchesTerm(searchableLower, term)) {
                 expandedHits++;
             }
         }
@@ -133,6 +136,9 @@ async function searchSimilarChunks(query, topK = index_js_2.config.maxSearchResu
         let finalScore = cosScore;
         if (originalQueryTerms.length > 0 || allMatchTerms.length > 0) {
             finalScore = cosScore * 0.4 + keywordRatio * 0.6;
+        }
+        if (isOverviewQuery && row.chunkIndex <= 3 && originalHits > 0) {
+            finalScore = Math.max(finalScore, 0.75 - row.chunkIndex * 0.05);
         }
         if (originalQueryTerms.length > 0 && originalHits === 0 && expandedHits === 0) {
             continue;

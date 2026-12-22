@@ -3,7 +3,8 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import { config } from './config/index.js';
-import { initDatabase } from './db/index.js';
+import { initDatabase, db } from './db/index.js';
+import { processDocumentTask } from './controllers/documentController.js';
 import authRoutes from './routes/authRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import documentRoutes from './routes/documentRoutes.js';
@@ -84,8 +85,36 @@ function startServerOnPort(port: number) {
   });
 }
 
+async function repairMissingChunks() {
+  const docs = db.prepare(`SELECT * FROM documents`).all() as any[];
+  const uploadedFiles = fs.existsSync(config.uploadDir) ? fs.readdirSync(config.uploadDir) : [];
+
+  for (const doc of docs) {
+    if (doc.status !== 'READY' && doc.status !== 'PROCESSING') continue;
+    const chunks = db.prepare(`SELECT id FROM document_chunks WHERE documentId = ?`).all(doc.id) as any[];
+    if (chunks.length > 0) continue;
+
+    const fallbackMatch = uploadedFiles.find(
+      (f) => f === doc.filename || f.endsWith(`-${doc.filename}`)
+    );
+
+    const candidates = [
+      doc.storagePath,
+      path.join(config.uploadDir, path.basename(doc.storagePath || '')),
+      fallbackMatch ? path.join(config.uploadDir, fallbackMatch) : '',
+    ].filter(Boolean);
+
+    const matchedFile = candidates.find((p) => fs.existsSync(p));
+    if (matchedFile) {
+      console.log(`🔧 Auto-repairing missing chunks for document: ${doc.title || doc.filename}`);
+      await processDocumentTask(doc.id, matchedFile, doc.fileType, doc.filename);
+    }
+  }
+}
+
 async function startServer() {
   await initDatabase();
+  await repairMissingChunks();
   startServerOnPort(config.port);
 }
 

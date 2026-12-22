@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.register = register;
+exports.checkEmail = checkEmail;
 exports.login = login;
 exports.me = me;
 exports.logout = logout;
@@ -48,6 +49,24 @@ async function register(req, res) {
         res.status(500).json({ error: 'Internal server error during registration.' });
     }
 }
+async function checkEmail(req, res) {
+    try {
+        const { email } = req.body;
+        if (!email || !String(email).trim()) {
+            res.status(400).json({ error: 'Email is required.' });
+            return;
+        }
+        const normalizedEmail = String(email).toLowerCase().trim();
+        const user = index_js_1.db.prepare(`SELECT * FROM users WHERE email = ?`).get(normalizedEmail);
+        res.json({
+            registered: Boolean(user),
+        });
+    }
+    catch (err) {
+        console.error('Check email error:', err);
+        res.status(500).json({ error: 'Failed to check user registration status.' });
+    }
+}
 async function login(req, res) {
     try {
         const { email, password } = req.body;
@@ -57,12 +76,18 @@ async function login(req, res) {
         }
         const user = index_js_1.db.prepare(`SELECT * FROM users WHERE email = ?`).get(email.toLowerCase().trim());
         if (!user) {
-            res.status(401).json({ error: 'Invalid email or password.' });
+            res.status(404).json({
+                error: 'This email is not registered yet. Please register first before logging in.',
+                code: 'NOT_REGISTERED',
+            });
             return;
         }
         const isMatch = await bcryptjs_1.default.compare(password, user.passwordHash);
         if (!isMatch) {
-            res.status(401).json({ error: 'Invalid email or password.' });
+            res.status(401).json({
+                error: 'Incorrect password. Please try again.',
+                code: 'INVALID_PASSWORD',
+            });
             return;
         }
         const token = jsonwebtoken_1.default.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, index_js_2.config.jwtSecret, { expiresIn: '7d' });
@@ -92,7 +117,21 @@ async function me(req, res) {
         res.status(401).json({ error: 'Not authenticated.' });
         return;
     }
-    res.json({ user: req.user });
+    const dbUser = index_js_1.db
+        .prepare(`SELECT * FROM users WHERE email = ?`)
+        .get(req.user.email.toLowerCase().trim());
+    if (!dbUser) {
+        res.status(401).json({ error: 'User account is not registered. Please sign up first.' });
+        return;
+    }
+    res.json({
+        user: {
+            id: dbUser.id,
+            name: dbUser.name,
+            email: dbUser.email,
+            role: dbUser.role,
+        },
+    });
 }
 async function logout(req, res) {
     res.json({ message: 'Successfully logged out.' });

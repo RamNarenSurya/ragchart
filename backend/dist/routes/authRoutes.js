@@ -4,6 +4,7 @@ const express_1 = require("express");
 const authController_js_1 = require("../controllers/authController.js");
 const auth_js_1 = require("../middleware/auth.js");
 const router = (0, express_1.Router)();
+router.post('/check-email', authController_js_1.checkEmail);
 router.post('/register', authController_js_1.register);
 router.post('/login', authController_js_1.login);
 router.post('/logout', authController_js_1.logout);

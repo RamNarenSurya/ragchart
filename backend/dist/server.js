@@ -9,6 +9,7 @@ const path_1 = __importDefault(require("path"));
 const fs_1 = __importDefault(require("fs"));
 const index_js_1 = require("./config/index.js");
 const index_js_2 = require("./db/index.js");
+const documentController_js_1 = require("./controllers/documentController.js");
 const authRoutes_js_1 = __importDefault(require("./routes/authRoutes.js"));
 const chatRoutes_js_1 = __importDefault(require("./routes/chatRoutes.js"));
 const documentRoutes_js_1 = __importDefault(require("./routes/documentRoutes.js"));
@@ -74,8 +75,31 @@ function startServerOnPort(port) {
         process.exit(1);
     });
 }
+async function repairMissingChunks() {
+    const docs = index_js_2.db.prepare(`SELECT * FROM documents`).all();
+    const uploadedFiles = fs_1.default.existsSync(index_js_1.config.uploadDir) ? fs_1.default.readdirSync(index_js_1.config.uploadDir) : [];
+    for (const doc of docs) {
+        if (doc.status !== 'READY' && doc.status !== 'PROCESSING')
+            continue;
+        const chunks = index_js_2.db.prepare(`SELECT id FROM document_chunks WHERE documentId = ?`).all(doc.id);
+        if (chunks.length > 0)
+            continue;
+        const fallbackMatch = uploadedFiles.find((f) => f === doc.filename || f.endsWith(`-${doc.filename}`));
+        const candidates = [
+            doc.storagePath,
+            path_1.default.join(index_js_1.config.uploadDir, path_1.default.basename(doc.storagePath || '')),
+            fallbackMatch ? path_1.default.join(index_js_1.config.uploadDir, fallbackMatch) : '',
+        ].filter(Boolean);
+        const matchedFile = candidates.find((p) => fs_1.default.existsSync(p));
+        if (matchedFile) {
+            console.log(`🔧 Auto-repairing missing chunks for document: ${doc.title || doc.filename}`);
+            await (0, documentController_js_1.processDocumentTask)(doc.id, matchedFile, doc.fileType, doc.filename);
+        }
+    }
+}
 async function startServer() {
     await (0, index_js_2.initDatabase)();
+    await repairMissingChunks();
     startServerOnPort(index_js_1.config.port);
 }
 startServer().catch((error) => {

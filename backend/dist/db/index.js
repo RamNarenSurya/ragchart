@@ -27,11 +27,25 @@ function getDbFilePath() {
 }
 let dbFilePath = getDbFilePath();
 const pendingPgQueries = new Set();
+let pgWriteChain = Promise.resolve();
 function trackPgQuery(promise) {
     pendingPgQueries.add(promise);
     promise.finally(() => pendingPgQueries.delete(promise));
 }
+function enqueuePgWrite(label, task) {
+    const next = pgWriteChain.then(async () => {
+        try {
+            await task();
+        }
+        catch (err) {
+            console.error(`PostgreSQL ${label} error:`, err);
+        }
+    });
+    pgWriteChain = next;
+    trackPgQuery(next);
+}
 async function flushDatabase() {
+    await pgWriteChain;
     if (pendingPgQueries.size > 0) {
         await Promise.allSettled(Array.from(pendingPgQueries));
     }
@@ -115,7 +129,8 @@ exports.db = {
                     dbData.users.push({ id, name, email, passwordHash, role, createdAt, updatedAt });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        trackPgQuery(postgres_js_1.pgPool.query('INSERT INTO users (id, name, email, "passwordHash", role, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', params).catch((err) => console.error('PostgreSQL insert user error:', err)));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('insert user', () => pool.query('INSERT INTO users (id, name, email, "passwordHash", role, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', params));
                     }
                 }
                 else if (cleanSql.startsWith('UPDATE users SET passwordHash = ? WHERE id = ?')) {
@@ -127,10 +142,11 @@ exports.db = {
                         changes = 1;
                     }
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        trackPgQuery(postgres_js_1.pgPool.query('UPDATE users SET "passwordHash" = $1, "updatedAt" = CURRENT_TIMESTAMP WHERE id = $2', [
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('update user password', () => pool.query('UPDATE users SET "passwordHash" = $1, "updatedAt" = CURRENT_TIMESTAMP WHERE id = $2', [
                             passwordHash,
                             id,
-                        ]).catch((err) => console.error('PostgreSQL update user password error:', err)));
+                        ]));
                     }
                 }
                 else if (cleanSql.startsWith('INSERT INTO documents')) {
@@ -138,7 +154,8 @@ exports.db = {
                     dbData.documents.push({ id, title, filename, fileType, fileSize, storagePath, uploadedBy, status, chunkCount, createdAt, updatedAt });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        trackPgQuery(postgres_js_1.pgPool.query('INSERT INTO documents (id, title, filename, "fileType", "fileSize", "storagePath", "uploadedBy", status, "chunkCount", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING', params).catch((err) => console.error('PostgreSQL insert document error:', err)));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('insert document', () => pool.query('INSERT INTO documents (id, title, filename, "fileType", "fileSize", "storagePath", "uploadedBy", status, "chunkCount", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING', params));
                     }
                 }
                 else if (cleanSql.includes('UPDATE documents')) {
@@ -167,11 +184,14 @@ exports.db = {
                         changes = 1;
                     }
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool && doc) {
-                        trackPgQuery(postgres_js_1.pgPool.query('UPDATE documents SET status = $1, "chunkCount" = $2, "updatedAt" = CURRENT_TIMESTAMP WHERE id = $3', [
-                            doc.status,
-                            doc.chunkCount,
+                        const pool = postgres_js_1.pgPool;
+                        const statusVal = doc.status;
+                        const chunkCountVal = doc.chunkCount;
+                        enqueuePgWrite('update document', () => pool.query('UPDATE documents SET status = $1, "chunkCount" = $2, "updatedAt" = CURRENT_TIMESTAMP WHERE id = $3', [
+                            statusVal,
+                            chunkCountVal,
                             docId,
-                        ]).catch((err) => console.error('PostgreSQL update document error:', err)));
+                        ]));
                     }
                 }
                 else if (cleanSql.startsWith('DELETE FROM documents WHERE id = ?')) {
@@ -181,7 +201,8 @@ exports.db = {
                     dbData.document_chunks = dbData.document_chunks.filter((c) => c.documentId !== id);
                     changes = initialLen - dbData.documents.length;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('DELETE FROM documents WHERE id = $1', [id]).catch((err) => console.error('PostgreSQL delete document error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('delete document', () => pool.query('DELETE FROM documents WHERE id = $1', [id]));
                     }
                 }
                 else if (cleanSql.startsWith('INSERT INTO document_chunks')) {
@@ -189,8 +210,9 @@ exports.db = {
                     dbData.document_chunks.push({ id, documentId, chunkIndex, pageNumber, content, embedding, createdAt });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
+                        const pool = postgres_js_1.pgPool;
                         const embeddingStr = typeof embedding === 'string' ? embedding : JSON.stringify(embedding);
-                        postgres_js_1.pgPool.query('INSERT INTO document_chunks (id, "documentId", "chunkIndex", "pageNumber", content, embedding, "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', [id, documentId, chunkIndex, pageNumber, content, embeddingStr, createdAt]).catch((err) => console.error('PostgreSQL insert chunk error:', err));
+                        enqueuePgWrite('insert chunk', () => pool.query('INSERT INTO document_chunks (id, "documentId", "chunkIndex", "pageNumber", content, embedding, "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', [id, documentId, chunkIndex, pageNumber, content, embeddingStr, createdAt]));
                     }
                 }
                 else if (cleanSql.startsWith('DELETE FROM document_chunks WHERE documentId = ?')) {
@@ -198,7 +220,8 @@ exports.db = {
                     dbData.document_chunks = dbData.document_chunks.filter((c) => c.documentId !== documentId);
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('DELETE FROM document_chunks WHERE "documentId" = $1', [documentId]).catch((err) => console.error('PostgreSQL delete chunks error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('delete chunks', () => pool.query('DELETE FROM document_chunks WHERE "documentId" = $1', [documentId]));
                     }
                 }
                 else if (cleanSql.startsWith('INSERT INTO conversations')) {
@@ -206,7 +229,8 @@ exports.db = {
                     dbData.conversations.push({ id, userId, title, createdAt, updatedAt });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('INSERT INTO conversations (id, "userId", title, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', params).catch((err) => console.error('PostgreSQL insert conversation error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('insert conversation', () => pool.query('INSERT INTO conversations (id, "userId", title, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', params));
                     }
                 }
                 else if (cleanSql.startsWith('UPDATE conversations SET updatedAt = ? WHERE id = ?')) {
@@ -217,7 +241,8 @@ exports.db = {
                         changes = 1;
                     }
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('UPDATE conversations SET "updatedAt" = $1 WHERE id = $2', [updatedAt, id]).catch((err) => console.error('PostgreSQL update conversation error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('update conversation', () => pool.query('UPDATE conversations SET "updatedAt" = $1 WHERE id = $2', [updatedAt, id]));
                     }
                 }
                 else if (cleanSql.startsWith('DELETE FROM conversations WHERE id = ?')) {
@@ -233,7 +258,8 @@ exports.db = {
                         dbData.messages = dbData.messages.filter((m) => !deletedConvIds.has(m.conversationId));
                         dbData.message_sources = dbData.message_sources.filter((ms) => !deletedMsgIds.has(ms.messageId));
                         if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                            trackPgQuery(postgres_js_1.pgPool.query('DELETE FROM conversations WHERE id = $1', [id]).catch((err) => console.error('PostgreSQL delete conversation error:', err)));
+                            const pool = postgres_js_1.pgPool;
+                            enqueuePgWrite('delete conversation', () => pool.query('DELETE FROM conversations WHERE id = $1', [id]));
                         }
                     }
                     changes = deletedCount;
@@ -243,7 +269,8 @@ exports.db = {
                     dbData.messages.push({ id, conversationId, role, content, createdAt });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('INSERT INTO messages (id, "conversationId", role, content, "createdAt") VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', params).catch((err) => console.error('PostgreSQL insert message error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('insert message', () => pool.query('INSERT INTO messages (id, "conversationId", role, content, "createdAt") VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING', params));
                     }
                 }
                 else if (cleanSql.startsWith('INSERT INTO message_sources')) {
@@ -251,7 +278,8 @@ exports.db = {
                     dbData.message_sources.push({ id, messageId, documentId, chunkId, documentName, pageNumber, similarityScore });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('INSERT INTO message_sources (id, "messageId", "documentId", "chunkId", "documentName", "pageNumber", "similarityScore") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', params).catch((err) => console.error('PostgreSQL insert message source error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('insert message source', () => pool.query('INSERT INTO message_sources (id, "messageId", "documentId", "chunkId", "documentName", "pageNumber", "similarityScore") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', params));
                     }
                 }
                 else if (cleanSql.startsWith('INSERT INTO login_logs')) {
@@ -261,7 +289,8 @@ exports.db = {
                     dbData.login_logs.push({ id, userId, userName, userEmail, userRole, ipAddress, loginTime });
                     changes = 1;
                     if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
-                        postgres_js_1.pgPool.query('INSERT INTO login_logs (id, "userId", "userName", "userEmail", "userRole", "ipAddress", "loginTime") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', params).catch((err) => console.error('PostgreSQL insert login log error:', err));
+                        const pool = postgres_js_1.pgPool;
+                        enqueuePgWrite('insert login log', () => pool.query('INSERT INTO login_logs (id, "userId", "userName", "userEmail", "userRole", "ipAddress", "loginTime") VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING', params));
                     }
                 }
                 saveDb();
@@ -270,7 +299,8 @@ exports.db = {
             get: (...params) => {
                 if (cleanSql.includes('FROM users WHERE email = ?')) {
                     const [email] = params;
-                    return dbData.users.find((u) => u.email === email) || undefined;
+                    const normalized = String(email || '').toLowerCase().trim();
+                    return dbData.users.find((u) => String(u.email || '').toLowerCase().trim() === normalized) || undefined;
                 }
                 if (cleanSql.includes('FROM documents WHERE id = ?')) {
                     const [id] = params;
@@ -329,6 +359,7 @@ exports.db = {
                             chunkId: dc.id,
                             documentId: dc.documentId,
                             documentName: doc ? doc.filename : 'Document',
+                            documentTitle: doc ? doc.title : '',
                             pageNumber: dc.pageNumber,
                             chunkIndex: dc.chunkIndex,
                             content: dc.content,

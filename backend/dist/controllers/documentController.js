@@ -69,6 +69,7 @@ async function processDocumentTask(documentId, filePath, mimeType, filename) {
       SET status = 'READY', chunkCount = ?, updatedAt = ?
       WHERE id = ?
     `).run(storedCount, now, documentId);
+        await (0, index_js_1.flushDatabase)();
         console.log(`✅ Document processing READY: ${filename} (${storedCount} chunks)`);
     }
     catch (err) {
@@ -132,6 +133,14 @@ function extractQuestionsForDocument(docLabel, chunks) {
             const label = `${moduleMatch[1]} ${moduleMatch[2]}`.replace(/\s+/g, ' ');
             const topic = moduleMatch[3].replace(/[.,;]+$/, '').trim();
             addQ(`Explain ${label} (${topic}) from ${docLabel}`);
+            continue;
+        }
+        // Pattern 1b: Syllabus table row like "1 Introduction to Python... " or "2 Python Fundamentals – variables..."
+        const tableRowMatch = line.match(/^(\d{1,2})\s+([A-Z][A-Za-z0-9 &\/\-]{3,45})\s*[–\-—:]\s*(.{4,70})/);
+        if (tableRowMatch) {
+            const dayNum = tableRowMatch[1];
+            const titlePart = tableRowMatch[2].trim();
+            addQ(`Explain Day ${dayNum}: ${titlePart} in ${docLabel}`);
             continue;
         }
         // Pattern 2: Numbered section headings like "1. OPERATING HOURS" or "2. MERIT SCHOLARSHIP"
