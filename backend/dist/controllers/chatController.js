@@ -49,8 +49,14 @@ async function sendMessage(req, res) {
       WHERE conversationId = ? AND id != ?
       ORDER BY createdAt ASC LIMIT 10
     `).all(currentConvId, userMsgId);
-        // 3. Vector Similarity Search
-        const retrievedChunks = await (0, vectorStore_js_1.searchSimilarChunks)(message.trim());
+        // 3. Vector Similarity Search (with follow-up context fallback for short conversational queries)
+        let retrievedChunks = await (0, vectorStore_js_1.searchSimilarChunks)(message.trim());
+        if (retrievedChunks.length === 0 && historyRows.length > 0 && message.trim().split(/\s+/).length <= 8) {
+            const lastUserMsg = [...historyRows].reverse().find((m) => m.role === 'user');
+            if (lastUserMsg?.content) {
+                retrievedChunks = await (0, vectorStore_js_1.searchSimilarChunks)(`${lastUserMsg.content} ${message.trim()}`);
+            }
+        }
         // 4. Generate grounded LLM response
         const groundedResult = await (0, llmService_js_1.generateGroundedAnswer)(message.trim(), retrievedChunks, historyRows);
         // 5. Store assistant message

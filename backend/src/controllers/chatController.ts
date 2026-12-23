@@ -50,8 +50,14 @@ export async function sendMessage(req: AuthRequest, res: Response) {
       ORDER BY createdAt ASC LIMIT 10
     `).all(currentConvId, userMsgId) as any[];
 
-    // 3. Vector Similarity Search
-    const retrievedChunks = await searchSimilarChunks(message.trim());
+    // 3. Vector Similarity Search (with follow-up context fallback for short conversational queries)
+    let retrievedChunks = await searchSimilarChunks(message.trim());
+    if (retrievedChunks.length === 0 && historyRows.length > 0 && message.trim().split(/\s+/).length <= 8) {
+      const lastUserMsg = [...historyRows].reverse().find((m) => m.role === 'user');
+      if (lastUserMsg?.content) {
+        retrievedChunks = await searchSimilarChunks(`${lastUserMsg.content} ${message.trim()}`);
+      }
+    }
 
     // 4. Generate grounded LLM response
     const groundedResult = await generateGroundedAnswer(message.trim(), retrievedChunks, historyRows);
