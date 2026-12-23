@@ -20,7 +20,7 @@ async function register(req, res) {
             res.status(400).json({ error: 'Name, email, and password are required.' });
             return;
         }
-        const existing = index_js_1.db.prepare(`SELECT * FROM users WHERE email = ?`).get(email.toLowerCase().trim());
+        const existing = await (0, index_js_1.findUserByEmailAsync)(email);
         if (existing) {
             res.status(400).json({ error: 'User with this email already exists.' });
             return;
@@ -57,7 +57,7 @@ async function checkEmail(req, res) {
             return;
         }
         const normalizedEmail = String(email).toLowerCase().trim();
-        const user = index_js_1.db.prepare(`SELECT * FROM users WHERE email = ?`).get(normalizedEmail);
+        const user = await (0, index_js_1.findUserByEmailAsync)(normalizedEmail);
         res.json({
             registered: Boolean(user),
         });
@@ -74,7 +74,7 @@ async function login(req, res) {
             res.status(400).json({ error: 'Email and password are required.' });
             return;
         }
-        const user = index_js_1.db.prepare(`SELECT * FROM users WHERE email = ?`).get(email.toLowerCase().trim());
+        const user = await (0, index_js_1.findUserByEmailAsync)(email);
         if (!user) {
             res.status(404).json({
                 error: 'This email is not registered yet. Please register first before logging in.',
@@ -117,9 +117,7 @@ async function me(req, res) {
         res.status(401).json({ error: 'Not authenticated.' });
         return;
     }
-    const dbUser = index_js_1.db
-        .prepare(`SELECT * FROM users WHERE email = ?`)
-        .get(req.user.email.toLowerCase().trim());
+    const dbUser = await (0, index_js_1.findUserByEmailAsync)(req.user.email);
     if (!dbUser) {
         res.status(401).json({ error: 'User account is not registered. Please sign up first.' });
         return;

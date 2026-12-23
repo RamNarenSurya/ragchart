@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.db = void 0;
 exports.flushDatabase = flushDatabase;
+exports.findUserByEmailAsync = findUserByEmailAsync;
 exports.initDatabase = initDatabase;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
@@ -49,6 +50,28 @@ async function flushDatabase() {
     if (pendingPgQueries.size > 0) {
         await Promise.allSettled(Array.from(pendingPgQueries));
     }
+}
+async function findUserByEmailAsync(email) {
+    const normalized = String(email || '').toLowerCase().trim();
+    if (!normalized)
+        return undefined;
+    let user = dbData.users.find((u) => String(u.email || '').toLowerCase().trim() === normalized);
+    if (user)
+        return user;
+    if (postgres_js_1.isPostgresActive && postgres_js_1.pgPool) {
+        try {
+            const res = await postgres_js_1.pgPool.query('SELECT id, name, email, "passwordHash", role, "createdAt", "updatedAt" FROM users WHERE LOWER(TRIM(email)) = $1 LIMIT 1', [normalized]);
+            if (res.rows.length > 0) {
+                user = res.rows[0];
+                dbData.users.push(user);
+                return user;
+            }
+        }
+        catch (err) {
+            console.error('PostgreSQL findUserByEmail error:', err);
+        }
+    }
+    return undefined;
 }
 let dbData = {
     users: [],

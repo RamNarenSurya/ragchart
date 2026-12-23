@@ -2,7 +2,7 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
-import { db } from '../db/index.js';
+import { db, findUserByEmailAsync } from '../db/index.js';
 import { config } from '../config/index.js';
 import { AuthRequest } from '../middleware/auth.js';
 
@@ -15,7 +15,7 @@ export async function register(req: AuthRequest, res: Response) {
       return;
     }
 
-    const existing = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email.toLowerCase().trim());
+    const existing = await findUserByEmailAsync(email);
     if (existing) {
       res.status(400).json({ error: 'User with this email already exists.' });
       return;
@@ -61,7 +61,7 @@ export async function checkEmail(req: AuthRequest, res: Response) {
     }
 
     const normalizedEmail = String(email).toLowerCase().trim();
-    const user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(normalizedEmail) as any;
+    const user = await findUserByEmailAsync(normalizedEmail);
 
     res.json({
       registered: Boolean(user),
@@ -81,7 +81,7 @@ export async function login(req: AuthRequest, res: Response) {
       return;
     }
 
-    const user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email.toLowerCase().trim()) as any;
+    const user = await findUserByEmailAsync(email);
     if (!user) {
       res.status(404).json({
         error: 'This email is not registered yet. Please register first before logging in.',
@@ -133,9 +133,7 @@ export async function me(req: AuthRequest, res: Response) {
     return;
   }
 
-  const dbUser = db
-    .prepare(`SELECT * FROM users WHERE email = ?`)
-    .get(req.user.email.toLowerCase().trim()) as any;
+  const dbUser = await findUserByEmailAsync(req.user.email);
 
   if (!dbUser) {
     res.status(401).json({ error: 'User account is not registered. Please sign up first.' });

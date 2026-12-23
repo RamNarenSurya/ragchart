@@ -14,7 +14,7 @@ export async function initPostgres(): Promise<boolean> {
   try {
     const poolConfig: pg.PoolConfig = {
       connectionString: config.postgresUrl,
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 15000,
     };
 
     if (

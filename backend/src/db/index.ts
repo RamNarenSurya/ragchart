@@ -58,6 +58,34 @@ export async function flushDatabase() {
   }
 }
 
+export async function findUserByEmailAsync(email: string): Promise<any | undefined> {
+  const normalized = String(email || '').toLowerCase().trim();
+  if (!normalized) return undefined;
+
+  let user = dbData.users.find(
+    (u) => String(u.email || '').toLowerCase().trim() === normalized
+  );
+  if (user) return user;
+
+  if (isPostgresActive && pgPool) {
+    try {
+      const res = await pgPool.query(
+        'SELECT id, name, email, "passwordHash", role, "createdAt", "updatedAt" FROM users WHERE LOWER(TRIM(email)) = $1 LIMIT 1',
+        [normalized]
+      );
+      if (res.rows.length > 0) {
+        user = res.rows[0];
+        dbData.users.push(user);
+        return user;
+      }
+    } catch (err) {
+      console.error('PostgreSQL findUserByEmail error:', err);
+    }
+  }
+
+  return undefined;
+}
+
 let dbData: DatabaseSchema = {
   users: [],
   documents: [],

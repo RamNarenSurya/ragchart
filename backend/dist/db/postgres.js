@@ -17,7 +17,7 @@ async function initPostgres() {
     try {
         const poolConfig = {
             connectionString: index_js_1.config.postgresUrl,
-            connectionTimeoutMillis: 5000,
+            connectionTimeoutMillis: 15000,
         };
         if (index_js_1.config.postgresUrl.includes('sslmode=require') ||
             index_js_1.config.postgresUrl.includes('.neon.tech') ||

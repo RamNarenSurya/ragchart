@@ -360,6 +360,7 @@ h1, h2, h3, h4, h5, h6 {
 .pr-4 { padding-right: 1rem; }
 
 .mr-0\.5 { margin-right: 0.125rem; }
+.ml-2 { margin-left: 0.5rem; }
 .mt-0\.5 { margin-top: 0.125rem; }
 .mt-1 { margin-top: 0.25rem; }
 .mt-2 { margin-top: 0.5rem; }
